@@ -7,6 +7,7 @@
 #include "clock.h"
 #include "display.h"
 #include "imu.h"
+#include "net.h"
 
 /* Colours are 0xRRGGBB. */
 #define COLOR_FG     lv_color_white()
@@ -14,6 +15,7 @@
 #define COLOR_MARK   lv_color_hex(0xFF0000) /* hour and minute markers */
 #define COLOR_SECOND lv_color_hex(0xC80000) /* second hand, its marker, the hub */
 #define COLOR_CHARGE lv_color_hex(0x008CFF) /* battery level */
+#define COLOR_DIM    lv_color_hex(0x404040) /* Wi-Fi icon while offline */
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115
@@ -93,6 +95,9 @@ static lv_obj_t *step_label;
 static int shown_steps = -1;
 
 extern const lv_image_dsc_t step_icon;
+
+static lv_obj_t *net_label;
+static int shown_online = -1;
 
 /*
  * length * sin(angle), or length * cos(angle), rounded to whole pixels.
@@ -225,6 +230,10 @@ static void create_readouts(lv_obj_t *screen)
 	lv_obj_align(row, LV_ALIGN_CENTER, 0, 50);
 	lv_image_set_src(lv_image_create(row), &step_icon);
 	step_label = create_label(row, &lv_font_montserrat_14, COLOR_INFO, "--");
+
+	/* Network state, left of the centre, mirroring the battery. */
+	net_label = create_label(screen, &lv_font_montserrat_20, COLOR_DIM, LV_SYMBOL_WIFI);
+	lv_obj_align(net_label, LV_ALIGN_CENTER, -50, 1);
 }
 
 /*
@@ -435,6 +444,18 @@ static void update_steps(void)
 	}
 }
 
+static void update_net(void)
+{
+	const int online = net_is_connected() ? 1 : 0;
+
+	if (online == shown_online) {
+		return;
+	}
+
+	shown_online = online;
+	lv_obj_set_style_text_color(net_label, online ? COLOR_INFO : COLOR_DIM, 0);
+}
+
 /* LVGL timers run on the UI thread, so they may call LVGL freely. */
 static void hands_timer_cb(lv_timer_t *timer)
 {
@@ -450,6 +471,7 @@ static void info_timer_cb(lv_timer_t *timer)
 	update_date();
 	update_steps();
 	update_charging();
+	update_net();
 
 	/* The battery level changes slowly: asking every 10 s is plenty. */
 	if ((info_ticks++ % BATTERY_EVERY_N_SECONDS) == 0) {
@@ -463,6 +485,7 @@ void watchface_update(void)
 	update_date();
 	update_steps();
 	update_charging();
+	update_net();
 	update_battery();
 }
 

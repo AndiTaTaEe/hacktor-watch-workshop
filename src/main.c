@@ -15,13 +15,93 @@
 #include "battery.h"
 #include "clock.h"
 #include "display.h"
+#include "haptic.h"
 #include "imu.h"
+#include "net.h"
+#include "notify.h"
 #include "power.h"
 #include "watchface.h"
 
+#define STATUS_PERIOD_S 10
+
+static char status_topic[NET_TOPIC_MAX];
+static char notify_topic[NET_TOPIC_MAX];
+
+/* hacktor/time: "<unix_epoch_s> <utc_offset_min>", sent by the laptop every few seconds. */
+static void on_time(const char *topic, const char *payload)
+{
+	ARG_UNUSED(topic);
+
+	/*
+	 * TODO 10.2: set the clock from the network.
+	 *
+	 * The payload is text: two numbers separated by a space, for example
+	 * "1796817550 120" (seconds since 1970 in UTC, and the local offset
+	 * from UTC in minutes). Parse them with strtoll() and strtol(), or
+	 * with sscanf(), and pass them to clock_set().
+	 */
+	ARG_UNUSED(payload);
+}
+
+/* hacktor/notify/all and hacktor/notify/<id>: a line of text. */
+static void on_notify(const char *topic, const char *payload)
+{
+	ARG_UNUSED(topic);
+
+	/*
+	 * TODO 10.3: a notification arrived.
+	 *
+	 * Show the text with notify_show(), vibrate with haptic_play(), and
+	 * keep the display on while the popup is visible:
+	 * power_stay_awake(NOTIFY_SHOW_MS + 1000).
+	 */
+	ARG_UNUSED(payload);
+}
+
+/* hacktor/status/<id>: "<step> <battery_pct> <steps>", so the laptop sees who is alive. */
+static void status_work_fn(struct k_work *work)
+{
+	struct k_work_delayable *dwork = k_work_delayable_from_work(work);
+	char payload[32];
+	uint8_t percent = 0;
+	uint16_t steps = 0;
+
+	if (net_is_connected()) {
+		(void)battery_read_percent(&percent);
+		(void)imu_read_steps(&steps);
+		snprintk(payload, sizeof(payload), "%d %u %u", CONFIG_HACKTOR_STEP, percent, steps);
+		(void)net_publish_retained(status_topic, payload);
+	}
+
+	(void)k_work_reschedule(dwork, K_SECONDS(STATUS_PERIOD_S));
+}
+static K_WORK_DELAYABLE_DEFINE(status_work, status_work_fn);
+
+static void network_setup(void)
+{
+	snprintk(status_topic, sizeof(status_topic), "hacktor/status/%s", net_watch_id());
+	snprintk(notify_topic, sizeof(notify_topic), "hacktor/notify/%s", net_watch_id());
+
+	/*
+	 * TODO 10.4: tell the net module which messages you want.
+	 *
+	 * net_subscribe(topic, handler): on_time for "hacktor/time", and
+	 * on_notify for both "hacktor/notify/all" and notify_topic (the
+	 * topic of this watch alone).
+	 */
+
+	/* If the watch drops off the network, the broker publishes this for us. */
+	(void)net_set_last_will(status_topic, "offline");
+
+	if (net_start() == 0) {
+		(void)k_work_schedule(&status_work, K_SECONDS(STATUS_PERIOD_S));
+	}
+}
+
 int main(void)
 {
-	printk("\nHacktor Watch, step %d. Owner: %s\n", CONFIG_HACKTOR_STEP, CONFIG_HACKTOR_OWNER);
+	printk("\nHacktor Watch, step %d. Owner: %s, id: %s\n", CONFIG_HACKTOR_STEP,
+	       CONFIG_HACKTOR_OWNER, net_watch_id());
 
 	/* The display comes first: it switches on the rail the other chips need. */
 	if (display_init() < 0) {
@@ -32,14 +112,18 @@ int main(void)
 	/* The watch is usable without these, so a failure is only reported. */
 	(void)battery_init();
 	(void)imu_init();
-	/* TODO 9.5: include "haptic.h" at the top of this file and call haptic_init() here. */
+	(void)haptic_init();
 	clock_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
+	notify_init();
 	display_start();
 
-	/* TODO 9.6: play HAPTIC_CLICK here, so the watch says "I have booted". */
+	/* TODO 10.5: call network_setup() here. */
+
+	/* A short click says "I have booted". */
+	(void)haptic_play(HAPTIC_CLICK);
 
 	/* The main thread becomes the power manager. This call never returns. */
 	power_run();
@@ -70,7 +154,8 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	ARG_UNUSED(argc);
 	ARG_UNUSED(argv);
 
-	shell_print(sh, "owner:   %s (step %d)", CONFIG_HACKTOR_OWNER, CONFIG_HACKTOR_STEP);
+	shell_print(sh, "owner:   %s (id %s, step %d)", CONFIG_HACKTOR_OWNER, net_watch_id(),
+		    CONFIG_HACKTOR_STEP);
 	clock_get(&now);
 	shell_print(sh, "clock:   %04d-%02d-%02d %02d:%02d:%02d (%s)", now.year, now.month,
 		    now.day, now.hour, now.minute, now.second,
@@ -87,7 +172,32 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	} else {
 		shell_print(sh, "steps:   not available (%d)", steps_ret);
 	}
+	shell_print(sh, "mqtt:    %s", net_is_connected() ? "connected" : "not connected");
 
 	return 0;
 }
 SHELL_CMD_REGISTER(app, NULL, "Show the state of the watch", cmd_app);
+
+/* "notify Hello there" shows the popup without needing a broker. */
+static int cmd_notify(const struct shell *sh, size_t argc, char **argv)
+{
+	char text[NOTIFY_TEXT_MAX + 1] = "";
+
+	ARG_UNUSED(sh);
+
+	for (size_t i = 1; i < argc; i++) {
+		if (i > 1) {
+			strncat(text, " ", sizeof(text) - strlen(text) - 1);
+		}
+		strncat(text, argv[i], sizeof(text) - strlen(text) - 1);
+	}
+
+	/* The shell runs on its own thread, so it has to take the LVGL lock. */
+	lvgl_lock();
+	on_notify(NULL, text);
+	lvgl_unlock();
+
+	return 0;
+}
+SHELL_CMD_ARG_REGISTER(notify, NULL, "Show a notification: notify <text>", cmd_notify, 2,
+		       SHELL_OPT_ARG_CHECK_SKIP);

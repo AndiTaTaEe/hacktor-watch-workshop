@@ -79,16 +79,11 @@ int haptic_play_sequence(const uint8_t *sequence, size_t count)
 
 	/* The UI thread and the shell can both ask for a buzz. One at a time. */
 	k_mutex_lock(&haptic_lock, K_FOREVER);
-	/*
-	 * TODO 9.4: play the sequence. Three calls to the driver:
-	 *   1. haptics_stop_output(haptic)          stop whatever is playing
-	 *   2. drv2605_haptic_config(haptic, DRV2605_HAPTICS_SOURCE_ROM, &config)
-	 *                                           load our list of effects
-	 *   3. haptics_start_output(haptic)         go
-	 * Keep the result of 2 and 3 in `ret`; skip 3 if 2 failed.
-	 */
-	ARG_UNUSED(config);
-	ret = -ENOSYS;
+	(void)haptics_stop_output(haptic);
+	ret = drv2605_haptic_config(haptic, DRV2605_HAPTICS_SOURCE_ROM, &config);
+	if (ret == 0) {
+		ret = haptics_start_output(haptic);
+	}
 	k_mutex_unlock(&haptic_lock);
 
 	return ret;
