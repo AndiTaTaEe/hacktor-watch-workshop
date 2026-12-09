@@ -16,4 +16,14 @@ int imu_init(void);
 int imu_read_steps(uint16_t *steps);
 int imu_reset_steps(void);
 
+/*
+ * Call after the IMU interrupt line fired. Reads the wake-up source register
+ * and returns true if this counts as a new wrist movement (not a repeat within
+ * the cooldown time).
+ */
+bool imu_wake_event(void);
+
+/* Change how hard the wrist has to move: 1 (very sensitive) .. 63. */
+int imu_set_wake_threshold(uint8_t threshold);
+
 #endif /* HACKTOR_IMU_H_ */

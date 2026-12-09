@@ -22,6 +22,7 @@ target_sources(app PRIVATE
     src/battery.c
     src/imu.c
     src/assets/step_icon.c
+    src/power.c
 )
 
 # clock.c reads the time of the build from __DATE__ and __TIME__. Recompile it

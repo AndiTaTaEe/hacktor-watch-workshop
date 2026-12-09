@@ -16,6 +16,7 @@
 #include "clock.h"
 #include "display.h"
 #include "imu.h"
+#include "power.h"
 #include "watchface.h"
 
 int main(void)
@@ -37,8 +38,8 @@ int main(void)
 	watchface_create();
 	display_start();
 
-	/* Show the first frame. main() ends here; the UI thread keeps running. */
-	(void)display_wake();
+	/* The main thread becomes the power manager. This call never returns. */
+	power_run();
 
 	return 0;
 }
