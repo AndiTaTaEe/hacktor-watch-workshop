@@ -6,6 +6,7 @@
 #include "battery.h"
 #include "clock.h"
 #include "display.h"
+#include "imu.h"
 
 /* Colours are 0xRRGGBB. */
 #define COLOR_FG     lv_color_white()
@@ -87,6 +88,11 @@ static int shown_percent = -1;
 static int shown_charging = -1;
 static uint32_t info_ticks;
 static lv_point_precise_t bolt_points[] = {{7, 1}, {10, 1}, {7, 6}, {10, 6}, {7, 11}};
+
+static lv_obj_t *step_label;
+static int shown_steps = -1;
+
+extern const lv_image_dsc_t step_icon;
 
 /*
  * length * sin(angle), or length * cos(angle), rounded to whole pixels.
@@ -213,6 +219,12 @@ static void create_readouts(lv_obj_t *screen)
 	lv_obj_add_flag(battery_bolt, LV_OBJ_FLAG_HIDDEN);
 
 	battery_label = create_label(row, &lv_font_montserrat_14, COLOR_INFO, "--%");
+
+	/* Steps, below the centre: a shoe, then the count. */
+	row = create_row(screen, 4);
+	lv_obj_align(row, LV_ALIGN_CENTER, 0, 50);
+	lv_image_set_src(lv_image_create(row), &step_icon);
+	step_label = create_label(row, &lv_font_montserrat_14, COLOR_INFO, "--");
 }
 
 /*
@@ -379,18 +391,10 @@ static void update_battery(void)
 	}
 	shown_percent = percent;
 
-	/*
-	 * TODO 6.2: show the battery level.
-	 *
-	 * - Write "<percent>%" into battery_label with lv_label_set_text_fmt().
-	 *   A literal percent sign in a format string is written "%%".
-	 * - Make the bar inside the icon as wide as the charge:
-	 *   lv_obj_set_width(battery_fill, ...). A full battery is
-	 *   BATTERY_BODY_W - 4 pixels wide.
-	 * - Colour the bar with lv_obj_set_style_bg_color(battery_fill,
-	 *   colour, 0): COLOR_CHARGE normally, COLOR_MARK at or below
-	 *   BATTERY_LOW_PERCENT.
-	 */
+	lv_label_set_text_fmt(battery_label, "%u%%", percent);
+	lv_obj_set_width(battery_fill, (BATTERY_BODY_W - 4) * percent / 100);
+	lv_obj_set_style_bg_color(battery_fill,
+				  percent > BATTERY_LOW_PERCENT ? COLOR_CHARGE : COLOR_MARK, 0);
 }
 
 static void update_charging(void)
@@ -409,6 +413,28 @@ static void update_charging(void)
 	}
 }
 
+static void update_steps(void)
+{
+	uint16_t steps;
+
+	if (imu_read_steps(&steps) < 0) {
+		shown_steps = -1;
+		lv_label_set_text(step_label, "--");
+		return;
+	}
+	if (steps == shown_steps) {
+		return;
+	}
+	shown_steps = steps;
+
+	/* 1957 is shown as "1,957". */
+	if (steps >= 1000) {
+		lv_label_set_text_fmt(step_label, "%u,%03u", steps / 1000, steps % 1000);
+	} else {
+		lv_label_set_text_fmt(step_label, "%u", steps);
+	}
+}
+
 /* LVGL timers run on the UI thread, so they may call LVGL freely. */
 static void hands_timer_cb(lv_timer_t *timer)
 {
@@ -422,6 +448,7 @@ static void info_timer_cb(lv_timer_t *timer)
 	ARG_UNUSED(timer);
 
 	update_date();
+	update_steps();
 	update_charging();
 
 	/* The battery level changes slowly: asking every 10 s is plenty. */
@@ -434,6 +461,7 @@ void watchface_update(void)
 {
 	update_hands();
 	update_date();
+	update_steps();
 	update_charging();
 	update_battery();
 }
