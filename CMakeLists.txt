@@ -16,4 +16,8 @@ project(hacktor_workshop)
 # Every .c file that is part of the firmware is listed here.
 target_sources(app PRIVATE
     src/main.c
+    src/display.c
 )
+
+# Optional: the "shot" shell command, for screenshots (see tools/screenshot.py).
+target_sources_ifdef(CONFIG_HACKTOR_SCREENSHOT app PRIVATE src/screenshot.c)

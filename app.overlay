@@ -24,9 +24,78 @@
 		/* The console and the shell use the USB-C port, not a UART pin. */
 		zephyr,console = &usb_serial;
 		zephyr,shell-uart = &usb_serial;
+		zephyr,display = &lcd;
+	};
+
+	mipi_dbi {
+		compatible = "zephyr,mipi-dbi-spi";
+		spi-dev = <&spi2>;
+		dc-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio0 3 GPIO_ACTIVE_LOW>;
+		write-only;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		lcd: gc9a01@0 {
+			compatible = "galaxycore,gc9x01x";
+			reg = <0>;
+			status = "okay";
+			/* No power at boot: the app starts the driver later. */
+			zephyr,deferred-init;
+			/* The panel is mounted upside down in the case. */
+			orientation = "180";
+			mipi-max-frequency = <20000000>;
+			mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
+			pixel-format = <PANEL_PIXEL_FORMAT_RGB_565>;
+			width = <240>;
+			height = <240>;
+			display-inversion;
+		};
+	};
+
+	watch_gpios {
+		compatible = "gpio-leds";
+
+		lcd_backlight: lcd_backlight {
+			gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+			label = "LCD backlight";
+		};
+
+		periph_power: periph_power {
+			gpios = <&gpio0 18 GPIO_ACTIVE_HIGH>;
+			label = "3V3_2: display, touch, haptics";
+		};
 	};
 };
 
 &usb_serial {
 	status = "okay";
+};
+
+&pinctrl {
+	/* GPIO 12/11/13 are the native (IO_MUX) pins of SPI2. */
+	spim2_lcd_default: spim2_lcd_default {
+		group1 {
+			pinmux = <SPIM2_MISO_GPIO13>, <SPIM2_SCLK_GPIO12>;
+		};
+
+		group2 {
+			pinmux = <SPIM2_MOSI_GPIO11>;
+			output-low;
+		};
+	};
+};
+
+&spi2 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+	pinctrl-0 = <&spim2_lcd_default>;
+	pinctrl-names = "default";
+	clock-frequency = <20000000>;
+	cs-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+};
+
+&spi3 {
+	status = "disabled";
 };
