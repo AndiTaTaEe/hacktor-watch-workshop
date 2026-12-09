@@ -18,6 +18,7 @@
 
 /* The devices and pins come from app.overlay, by node label or "chosen" name. */
 static const struct device *const lcd = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
+static const struct device *const touch = DEVICE_DT_GET(DT_CHOSEN(zephyr_touch));
 static const struct gpio_dt_spec backlight =
 	GPIO_DT_SPEC_GET(DT_NODELABEL(lcd_backlight), gpios);
 static const struct gpio_dt_spec periph_power =
@@ -42,17 +43,16 @@ int display_init(void)
 		return -ENODEV;
 	}
 
-	/*
-	 * TODO 2.1: switch the display power on.
-	 *
-	 * Two pins, both described in app.overlay and available here as
-	 * `backlight` and `periph_power`. Configure them as outputs with
-	 * gpio_pin_configure_dt(&pin, flags):
-	 *   - backlight: GPIO_OUTPUT_INACTIVE (dark until a frame is drawn)
-	 *   - periph_power: GPIO_OUTPUT_ACTIVE (the 3V3_2 rail comes up)
-	 * Return the error if a call returns a negative value. Then give the
-	 * rail time to settle: k_msleep(POWER_SETTLE_MS).
-	 */
+	/* Backlight off until there is a frame to show, then power the rail. */
+	ret = gpio_pin_configure_dt(&backlight, GPIO_OUTPUT_INACTIVE);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = gpio_pin_configure_dt(&periph_power, GPIO_OUTPUT_ACTIVE);
+	if (ret < 0) {
+		return ret;
+	}
+	k_msleep(POWER_SETTLE_MS);
 
 	/*
 	 * The panel node has zephyr,deferred-init: Zephyr skipped its driver at
@@ -73,6 +73,12 @@ int display_init(void)
 	if (ret < 0) {
 		printk("display: LVGL init failed: %d\n", ret);
 		return ret;
+	}
+
+	/* The touch controller sits on the same rail, so it also starts late. */
+	ret = device_init(touch);
+	if ((ret < 0 && ret != -EALREADY) || !device_is_ready(touch)) {
+		printk("display: touch init failed (%d), continuing without touch\n", ret);
 	}
 
 	lv_obj_set_style_bg_color(lv_screen_active(), lv_color_black(), 0);
@@ -140,7 +146,10 @@ int display_wake(void)
 	lv_refr_now(NULL);
 	lvgl_unlock();
 
-	/* TODO 2.2: the frame is ready. Switch the backlight on: gpio_pin_set_dt(). */
+	ret = gpio_pin_set_dt(&backlight, 1);
+	if (ret < 0) {
+		return ret;
+	}
 
 	atomic_set(&panel_on, 1);
 	return 0;

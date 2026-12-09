@@ -8,7 +8,7 @@ config HACKTOR_OWNER
 
 config HACKTOR_STEP
 	int "Workshop step this firmware corresponds to"
-	default 2
+	default 3
 
 config HACKTOR_SCREENSHOT
 	bool "Shell command 'shot': dump the screen over the console"

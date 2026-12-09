@@ -25,6 +25,9 @@
 		zephyr,console = &usb_serial;
 		zephyr,shell-uart = &usb_serial;
 		zephyr,display = &lcd;
+		/* LVGL turns the chosen touch device into a pointer and rotates
+		 * its coordinates to match the display orientation. */
+		zephyr,touch = &touch_panel;
 	};
 
 	mipi_dbi {
@@ -84,6 +87,15 @@
 			output-low;
 		};
 	};
+
+	i2c1_watch_default: i2c1_watch_default {
+		group1 {
+			pinmux = <I2C1_SDA_GPIO8>, <I2C1_SCL_GPIO9>;
+			bias-pull-up;
+			drive-open-drain;
+			output-high;
+		};
+	};
 };
 
 &spi2 {
@@ -98,4 +110,20 @@
 
 &spi3 {
 	status = "disabled";
+};
+
+&i2c1 {
+	status = "okay";
+	clock-frequency = <I2C_BITRATE_STANDARD>;
+	pinctrl-0 = <&i2c1_watch_default>;
+	pinctrl-names = "default";
+
+	touch_panel: cst816@15 {
+		compatible = "hynitron,cst8xx";
+		reg = <0x15>;
+		status = "okay";
+		zephyr,deferred-init;
+		irq-gpios = <&gpio0 1 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		rst-gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
+	};
 };

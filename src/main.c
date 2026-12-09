@@ -16,19 +16,52 @@
 
 #define DOT_SIZE 24
 
+static lv_obj_t *dot;
+
+/* LVGL calls this while a finger is on the screen, and when it leaves. */
+static void touch_cb(lv_event_t *event)
+{
+	/*
+	 * TODO 3.1: make the dot follow the finger.
+	 *
+	 * - lv_event_get_code(event) tells you what happened. On
+	 *   LV_EVENT_RELEASED, hide the dot (lv_obj_add_flag with
+	 *   LV_OBJ_FLAG_HIDDEN) and return.
+	 * - Otherwise ask where the finger is:
+	 *       lv_point_t point;
+	 *       lv_indev_get_point(lv_indev_active(), &point);
+	 *   move the dot so that its centre is there (lv_obj_set_pos) and show
+	 *   it again (lv_obj_remove_flag).
+	 */
+	ARG_UNUSED(event);
+}
+
 static void create_hello_screen(void)
 {
 	lv_obj_t *screen = lv_screen_active();
+	lv_obj_t *label = lv_label_create(screen);
+
+	lv_label_set_text_fmt(label, "Hello,\n%s!", CONFIG_HACKTOR_OWNER);
+	lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);
+	lv_obj_set_style_text_color(label, lv_color_white(), 0);
+	lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_center(label);
+
+	/* An orange dot, hidden until the screen is touched. */
+	dot = lv_obj_create(screen);
+	lv_obj_remove_style_all(dot);
+	lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
+	lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+	lv_obj_set_style_bg_color(dot, lv_palette_main(LV_PALETTE_ORANGE), 0);
+	lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+	lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_flag(dot, LV_OBJ_FLAG_HIDDEN);
 
 	/*
-	 * TODO 2.3: greet yourself on the screen.
-	 *
-	 * Create a label on `screen` (lv_label_create), set its text to
-	 * "Hello, <your name>!" (lv_label_set_text_fmt, CONFIG_HACKTOR_OWNER),
-	 * make the text white (lv_obj_set_style_text_color) and put it in
-	 * the middle (lv_obj_center).
+	 * TODO 3.2: ask LVGL to call touch_cb when `screen` is touched:
+	 * lv_obj_add_event_cb(), once for each of LV_EVENT_PRESSED,
+	 * LV_EVENT_PRESSING and LV_EVENT_RELEASED.
 	 */
-	ARG_UNUSED(screen);
 }
 
 int main(void)
