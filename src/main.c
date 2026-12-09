@@ -32,11 +32,14 @@ int main(void)
 	/* The watch is usable without these, so a failure is only reported. */
 	(void)battery_init();
 	(void)imu_init();
+	/* TODO 9.5: include "haptic.h" at the top of this file and call haptic_init() here. */
 	clock_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
 	display_start();
+
+	/* TODO 9.6: play HAPTIC_CLICK here, so the watch says "I have booted". */
 
 	/* The main thread becomes the power manager. This call never returns. */
 	power_run();
