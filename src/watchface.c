@@ -3,6 +3,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#include "battery.h"
 #include "clock.h"
 #include "display.h"
 
@@ -11,6 +12,7 @@
 #define COLOR_INFO   lv_color_hex(0xC0C0C0) /* date, battery, steps */
 #define COLOR_MARK   lv_color_hex(0xFF0000) /* hour and minute markers */
 #define COLOR_SECOND lv_color_hex(0xC80000) /* second hand, its marker, the hub */
+#define COLOR_CHARGE lv_color_hex(0x008CFF) /* battery level */
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115
@@ -44,6 +46,13 @@
 #define HANDS_PERIOD_MS 33   /* redraw the hands about 30 times per second */
 #define INFO_PERIOD_MS  1000 /* everything else changes slowly */
 
+#define BATTERY_BODY_W          16
+#define BATTERY_BODY_H          12
+#define BATTERY_TIP_W           3
+#define BATTERY_TIP_H           6
+#define BATTERY_LOW_PERCENT     20
+#define BATTERY_EVERY_N_SECONDS 10
+
 static const char *const weekday_names[7] = {
 	"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
 };
@@ -70,6 +79,14 @@ static int second_marker_tick = -1;
 
 static lv_obj_t *date_label;
 static int shown_day = -1;
+
+static lv_obj_t *battery_fill;
+static lv_obj_t *battery_bolt;
+static lv_obj_t *battery_label;
+static int shown_percent = -1;
+static int shown_charging = -1;
+static uint32_t info_ticks;
+static lv_point_precise_t bolt_points[] = {{7, 1}, {10, 1}, {7, 6}, {10, 6}, {7, 11}};
 
 /*
  * length * sin(angle), or length * cos(angle), rounded to whole pixels.
@@ -119,6 +136,21 @@ static lv_obj_t *create_label(lv_obj_t *parent, const lv_font_t *font, lv_color_
 	return label;
 }
 
+/* An invisible box that lays its children out in a row. */
+static lv_obj_t *create_row(lv_obj_t *parent, int32_t gap)
+{
+	lv_obj_t *row = lv_obj_create(parent);
+
+	lv_obj_remove_style_all(row);
+	lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+			      LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_column(row, gap, 0);
+
+	return row;
+}
+
 static void create_dial(lv_obj_t *screen)
 {
 	static const char *const numerals[4] = {"12", "3", "6", "9"};
@@ -140,8 +172,47 @@ static void create_dial(lv_obj_t *screen)
 
 static void create_readouts(lv_obj_t *screen)
 {
+	lv_obj_t *row;
+	lv_obj_t *icon;
+	lv_obj_t *part;
+
 	date_label = create_label(screen, &lv_font_montserrat_14, COLOR_INFO, "");
 	lv_obj_align(date_label, LV_ALIGN_CENTER, 0, -46);
+
+	/* Battery, right of the centre: an icon made of rectangles, then the level. */
+	row = create_row(screen, 5);
+	lv_obj_align(row, LV_ALIGN_CENTER, 50, 1);
+
+	icon = lv_obj_create(row);
+	lv_obj_remove_style_all(icon);
+	lv_obj_set_size(icon, BATTERY_BODY_W + BATTERY_TIP_W, BATTERY_BODY_H);
+
+	part = lv_obj_create(icon); /* the outline */
+	lv_obj_remove_style_all(part);
+	lv_obj_set_size(part, BATTERY_BODY_W, BATTERY_BODY_H);
+	lv_obj_set_style_border_width(part, 1, 0);
+	lv_obj_set_style_border_color(part, COLOR_INFO, 0);
+
+	part = lv_obj_create(icon); /* the terminal */
+	lv_obj_remove_style_all(part);
+	lv_obj_set_size(part, BATTERY_TIP_W, BATTERY_TIP_H);
+	lv_obj_set_style_bg_color(part, COLOR_INFO, 0);
+	lv_obj_set_style_bg_opa(part, LV_OPA_COVER, 0);
+	lv_obj_align(part, LV_ALIGN_RIGHT_MID, 0, 0);
+
+	battery_fill = lv_obj_create(icon); /* the level, inside the outline */
+	lv_obj_remove_style_all(battery_fill);
+	lv_obj_set_pos(battery_fill, 2, 2);
+	lv_obj_set_size(battery_fill, 0, BATTERY_BODY_H - 4);
+	lv_obj_set_style_bg_opa(battery_fill, LV_OPA_COVER, 0);
+
+	battery_bolt = lv_line_create(icon); /* shown while charging */
+	lv_line_set_points(battery_bolt, bolt_points, ARRAY_SIZE(bolt_points));
+	lv_obj_set_style_line_width(battery_bolt, 2, 0);
+	lv_obj_set_style_line_color(battery_bolt, COLOR_FG, 0);
+	lv_obj_add_flag(battery_bolt, LV_OBJ_FLAG_HIDDEN);
+
+	battery_label = create_label(row, &lv_font_montserrat_14, COLOR_INFO, "--%");
 }
 
 /*
@@ -261,23 +332,12 @@ static void update_hands(void)
 	const uint32_t ms = clock_ms_of_day();
 
 	/*
-	 * TODO 5.1: turn the time into three angles.
-	 *
-	 * LVGL rotates pictures in tenths of a degree, clockwise, so a full
-	 * turn is 3600.
-	 *   - The second hand makes a full turn in 60 s (60000 ms).
-	 *   - The minute hand makes a full turn in 1 h (3600000 ms).
-	 *   - The hour hand makes a full turn in 12 h (43200000 ms).
-	 * Example for the second hand: (ms % 60000) is how far we are into
-	 * the current minute; scale that from 0..59999 to 0..3599.
-	 * Careful with overflow: stay below 4294967295 (32 bits), and
-	 * simplify the fraction first. 3600 / 60000 is 3 / 50.
+	 * Angles in tenths of a degree: a full turn is 3600. The second hand
+	 * takes 60 s for it, the minute hand 1 h, the hour hand 12 h.
 	 */
-	const int32_t second_angle = 0;
-	const int32_t minute_angle = 0;
-	const int32_t hour_angle = 0;
-
-	ARG_UNUSED(ms);
+	const int32_t second_angle = (ms % 60000U) * 3U / 50U;
+	const int32_t minute_angle = (ms % 3600000U) / 1000U;
+	const int32_t hour_angle = (ms % 43200000U) / 12000U;
 
 	/* LVGL only redraws a hand if its angle really changed. */
 	lv_image_set_rotation(hour_hand, hour_angle);
@@ -300,13 +360,53 @@ static void update_date(void)
 	}
 	shown_day = now.day;
 
+	lv_label_set_text_fmt(date_label, "%s %02d %s", weekday_names[now.wday], now.day,
+			      month_names[now.month - 1]);
+}
+
+static void update_battery(void)
+{
+	uint8_t percent;
+
+	if (battery_read_percent(&percent) < 0) {
+		shown_percent = -1;
+		lv_label_set_text(battery_label, "--%");
+		lv_obj_set_width(battery_fill, 0);
+		return;
+	}
+	if (percent == shown_percent) {
+		return;
+	}
+	shown_percent = percent;
+
 	/*
-	 * TODO 5.3: show the date, for example "Sat 12 Dec".
+	 * TODO 6.2: show the battery level.
 	 *
-	 * `now` holds the date: now.wday (0 = Sunday), now.day, now.month
-	 * (1..12). The names are in weekday_names[] and month_names[].
-	 * lv_label_set_text_fmt(date_label, "...", ...) works like printf.
+	 * - Write "<percent>%" into battery_label with lv_label_set_text_fmt().
+	 *   A literal percent sign in a format string is written "%%".
+	 * - Make the bar inside the icon as wide as the charge:
+	 *   lv_obj_set_width(battery_fill, ...). A full battery is
+	 *   BATTERY_BODY_W - 4 pixels wide.
+	 * - Colour the bar with lv_obj_set_style_bg_color(battery_fill,
+	 *   colour, 0): COLOR_CHARGE normally, COLOR_MARK at or below
+	 *   BATTERY_LOW_PERCENT.
 	 */
+}
+
+static void update_charging(void)
+{
+	const int charging = battery_is_charging() ? 1 : 0;
+
+	if (charging == shown_charging) {
+		return;
+	}
+	shown_charging = charging;
+
+	if (charging) {
+		lv_obj_remove_flag(battery_bolt, LV_OBJ_FLAG_HIDDEN);
+	} else {
+		lv_obj_add_flag(battery_bolt, LV_OBJ_FLAG_HIDDEN);
+	}
 }
 
 /* LVGL timers run on the UI thread, so they may call LVGL freely. */
@@ -322,12 +422,20 @@ static void info_timer_cb(lv_timer_t *timer)
 	ARG_UNUSED(timer);
 
 	update_date();
+	update_charging();
+
+	/* The battery level changes slowly: asking every 10 s is plenty. */
+	if ((info_ticks++ % BATTERY_EVERY_N_SECONDS) == 0) {
+		update_battery();
+	}
 }
 
 void watchface_update(void)
 {
 	update_hands();
 	update_date();
+	update_charging();
+	update_battery();
 }
 
 void watchface_create(void)
@@ -341,10 +449,6 @@ void watchface_create(void)
 	create_hands(screen);
 	watchface_update();
 
-	/*
-	 * TODO 5.2: the hands are drawn once and then stand still. Make LVGL
-	 * call hands_timer_cb every HANDS_PERIOD_MS milliseconds and
-	 * info_timer_cb every INFO_PERIOD_MS: lv_timer_create(callback,
-	 * period_ms, NULL).
-	 */
+	lv_timer_create(hands_timer_cb, HANDS_PERIOD_MS, NULL);
+	lv_timer_create(info_timer_cb, INFO_PERIOD_MS, NULL);
 }

@@ -12,6 +12,7 @@
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/printk.h>
 
+#include "battery.h"
 #include "clock.h"
 #include "display.h"
 #include "watchface.h"
@@ -25,6 +26,9 @@ int main(void)
 		printk("No display. The shell still works: try 'device list'.\n");
 		return 0;
 	}
+
+	/* The watch is usable without these, so a failure is only reported. */
+	(void)battery_init();
 	clock_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
@@ -52,6 +56,8 @@ SHELL_CMD_REGISTER(hello, NULL, "Say hello", cmd_hello);
 static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 {
 	struct clock_time now;
+	uint8_t percent = 0;
+	const int battery_ret = battery_read_percent(&percent);
 
 	ARG_UNUSED(argc);
 	ARG_UNUSED(argv);
@@ -62,6 +68,12 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 		    now.day, now.hour, now.minute, now.second,
 		    clock_is_synced() ? "from the network" : "from the build time");
 	shell_print(sh, "display: %s", display_is_on() ? "on" : "off");
+	if (battery_ret == 0) {
+		shell_print(sh, "battery: %u%%%s", percent,
+			    battery_is_charging() ? ", charging" : "");
+	} else {
+		shell_print(sh, "battery: not available (%d)", battery_ret);
+	}
 
 	return 0;
 }
