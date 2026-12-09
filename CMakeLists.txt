@@ -17,6 +17,7 @@ project(hacktor_workshop)
 target_sources(app PRIVATE
     src/main.c
     src/display.c
+    src/watchface.c
 )
 
 # Optional: the "shot" shell command, for screenshots (see tools/screenshot.py).
