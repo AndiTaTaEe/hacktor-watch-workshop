@@ -14,6 +14,9 @@ int battery_init(void);
 /* Ask the fuel gauge for the state of charge, 0..100. */
 int battery_read_percent(uint8_t *percent);
 
+// Read the battery voltage as well (property FUEL_GAUGE_VOLTAGE, in microvolts) and print it in the app command.
+int battery_read_voltage(uint32_t *voltage);
+
 /* True while the charger is charging the battery. */
 bool battery_is_charging(void);
 

@@ -58,6 +58,8 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	struct clock_time now;
 	uint8_t percent = 0;
 	const int battery_ret = battery_read_percent(&percent);
+	uint32_t voltage = 0;
+	const int voltage_ret = battery_read_voltage(&voltage);
 
 	ARG_UNUSED(argc);
 	ARG_UNUSED(argv);
@@ -74,7 +76,11 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	} else {
 		shell_print(sh, "battery: not available (%d)", battery_ret);
 	}
-
+	if (voltage_ret == 0) {
+		shell_print(sh, "battery voltage: %u.%06u V", voltage / 1000000, voltage % 1000000);
+	} else {
+		shell_print(sh, "battery voltage: not available (%d)", voltage_ret);
+	}
 	return 0;
 }
 SHELL_CMD_REGISTER(app, NULL, "Show the state of the watch", cmd_app);

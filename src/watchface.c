@@ -13,6 +13,7 @@
 #define COLOR_MARK   lv_color_hex(0xFF0000) /* hour and minute markers */
 #define COLOR_SECOND lv_color_hex(0xC80000) /* second hand, its marker, the hub */
 #define COLOR_CHARGE lv_color_hex(0x008CFF) /* battery level */
+#define COLOR_HOUR   lv_color_hex(0x6A89A7)
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115
@@ -84,6 +85,7 @@ static int shown_day = -1;
 static lv_obj_t *battery_fill;
 static lv_obj_t *battery_bolt;
 static lv_obj_t *battery_label;
+static lv_obj_t *battery_icon;
 static int shown_percent = -1;
 static int shown_charging = -1;
 static uint32_t info_ticks;
@@ -156,14 +158,6 @@ static void create_dial(lv_obj_t *screen)
 {
 	static const char *const numerals[4] = {"12", "3", "6", "9"};
 
-	/* 60 dots around the edge, a bigger one every five minutes. */
-	for (int minute = 0; minute < 60; minute++) {
-		const bool major = (minute % 5) == 0;
-		lv_obj_t *dot = create_dot(screen, major ? TICK_MAJOR : TICK_MINOR, COLOR_FG);
-
-		place_polar(dot, TICK_RADIUS, minute * 6);
-	}
-
 	for (int i = 0; i < 60; i++) {
 		int diameter = (i % 5 == 0) ? TICK_MAJOR : TICK_MINOR;
 		lv_obj_t *dot = create_dot(screen, diameter, COLOR_FG);
@@ -193,30 +187,30 @@ static void create_readouts(lv_obj_t *screen)
 	row = create_row(screen, 5);
 	lv_obj_align(row, LV_ALIGN_CENTER, 50, 1);
 
-	icon = lv_obj_create(row);
-	lv_obj_remove_style_all(icon);
-	lv_obj_set_size(icon, BATTERY_BODY_W + BATTERY_TIP_W, BATTERY_BODY_H);
+	battery_icon = lv_obj_create(row);
+	lv_obj_remove_style_all(battery_icon);
+	lv_obj_set_size(battery_icon, BATTERY_BODY_W + BATTERY_TIP_W, BATTERY_BODY_H);
 
-	part = lv_obj_create(icon); /* the outline */
+	part = lv_obj_create(battery_icon); /* the outline */
 	lv_obj_remove_style_all(part);
 	lv_obj_set_size(part, BATTERY_BODY_W, BATTERY_BODY_H);
 	lv_obj_set_style_border_width(part, 1, 0);
 	lv_obj_set_style_border_color(part, COLOR_INFO, 0);
 
-	part = lv_obj_create(icon); /* the terminal */
+	part = lv_obj_create(battery_icon); /* the terminal */
 	lv_obj_remove_style_all(part);
 	lv_obj_set_size(part, BATTERY_TIP_W, BATTERY_TIP_H);
 	lv_obj_set_style_bg_color(part, COLOR_INFO, 0);
 	lv_obj_set_style_bg_opa(part, LV_OPA_COVER, 0);
 	lv_obj_align(part, LV_ALIGN_RIGHT_MID, 0, 0);
 
-	battery_fill = lv_obj_create(icon); /* the level, inside the outline */
+	battery_fill = lv_obj_create(battery_icon); /* the level, inside the outline */
 	lv_obj_remove_style_all(battery_fill);
 	lv_obj_set_pos(battery_fill, 2, 2);
 	lv_obj_set_size(battery_fill, 0, BATTERY_BODY_H - 4);
 	lv_obj_set_style_bg_opa(battery_fill, LV_OPA_COVER, 0);
 
-	battery_bolt = lv_line_create(icon); /* shown while charging */
+	battery_bolt = lv_line_create(battery_icon); /* shown while charging */
 	lv_line_set_points(battery_bolt, bolt_points, ARRAY_SIZE(bolt_points));
 	lv_obj_set_style_line_width(battery_bolt, 2, 0);
 	lv_obj_set_style_line_color(battery_bolt, COLOR_FG, 0);
@@ -345,9 +339,20 @@ static void update_hands(void)
 	 * Angles in tenths of a degree: a full turn is 3600. The second hand
 	 * takes 60 s for it, the minute hand 1 h, the hour hand 12 h.
 	 */
-	const int32_t second_angle = (ms % 60000U) * 3U / 50U;
+	const int32_t second_angle = ((ms % 60000U) /1000U) * 60U;
 	const int32_t minute_angle = (ms % 3600000U) / 1000U;
 	const int32_t hour_angle = (ms % 43200000U) / 12000U;
+
+	static uint32_t last_minute = UINT32_MAX;
+	const uint32_t total_minutes = ms / 60000U;
+
+	if (total_minutes != last_minute) {
+		last_minute = total_minutes;
+		uint32_t hours = (total_minutes / 60U) % 24U;
+		uint32_t minutes = total_minutes % 60U;
+
+		lv_label_set_text_fmt(digital_label, "%02u:%02u", hours, minutes);
+	}
 
 	/* LVGL only redraws a hand if its angle really changed. */
 	lv_image_set_rotation(hour_hand, hour_angle);
@@ -401,8 +406,9 @@ static void update_battery(void)
 	 *   colour, 0): COLOR_CHARGE normally, COLOR_MARK at or below
 	 *   BATTERY_LOW_PERCENT.
 	 */
-	lv_label_set_text_fmt(date_label, "%s %d %s", weekday_names[now.wday], now.day,
-			      month_names[now.month - 1]);
+	lv_label_set_text_fmt(battery_label, "%d%%", percent);
+	lv_obj_set_width(battery_fill, (BATTERY_BODY_W - 4) * percent / 100);
+	lv_obj_set_style_bg_color(battery_fill, (percent <= BATTERY_LOW_PERCENT) ? COLOR_MARK : COLOR_CHARGE, 0);
 }
 
 static void update_charging(void)
@@ -440,6 +446,18 @@ static void info_timer_cb(lv_timer_t *timer)
 	if ((info_ticks++ % BATTERY_EVERY_N_SECONDS) == 0) {
 		update_battery();
 	}
+
+	/* blink the battery icon when it's below 10% and not charging */
+	if (shown_percent >=0 && shown_percent < 10 && !shown_charging) {
+		if (info_ticks % 2) {
+			lv_obj_add_flag(battery_icon, LV_OBJ_FLAG_HIDDEN);
+		} else {
+			lv_obj_remove_flag(battery_icon, LV_OBJ_FLAG_HIDDEN);
+		}
+	} else {
+		lv_obj_remove_flag(battery_icon, LV_OBJ_FLAG_HIDDEN);
+	}
+	info_ticks++;
 }
 
 void watchface_update(void)
