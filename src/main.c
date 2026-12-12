@@ -20,6 +20,7 @@
 #include "net.h"
 #include "notify.h"
 #include "power.h"
+#include "quiz.h"
 #include "watchface.h"
 #include "haptic.h"
 
@@ -33,26 +34,16 @@ static void on_time(const char *topic, const char *payload)
 {
 	ARG_UNUSED(topic);
 
-	/*
-	 * TODO 10.2: set the clock from the network.
-	 *
-	 * The payload is text: two numbers separated by a space, for example
-	 * "1796817550 120" (seconds since 1970 in UTC, and the local offset
-	 * from UTC in minutes). Parse them with strtoll() and strtol(), or
-	 * with sscanf(), and pass them to clock_set().
-	 */
-	
-	char *end_epoch = NULL;
-	char *end_offset = NULL;
-	const int64_t epoch = strtoll(payload, &end_epoch, 10);
-	if (end_epoch == payload || *end_epoch != ' ') {
+	char *rest;
+	const int64_t unix_s = strtoll(payload, &rest, 10);
+	const int utc_offset_min = (int)strtol(rest, NULL, 10);
+
+	if (rest == payload || unix_s <= 0) {
+		printk("time: bad message '%s'\n", payload);
 		return;
 	}
-	const long offset = strtol(end_epoch + 1, &end_offset, 10);
-	if (end_offset == end_epoch + 1) {
-		return;
-	}
-	clock_set(epoch, (int32_t)offset);
+
+	clock_set(unix_s, utc_offset_min);
 }
 
 /* hacktor/notify/all and hacktor/notify/<id>: a line of text. */
@@ -60,15 +51,8 @@ static void on_notify(const char *topic, const char *payload)
 {
 	ARG_UNUSED(topic);
 
-	/*
-	 * TODO 10.3: a notification arrived.
-	 *
-	 * Show the text with notify_show(), vibrate with haptic_play(), and
-	 * keep the display on while the popup is visible:
-	 * power_stay_awake(NOTIFY_SHOW_MS + 1000).
-	 */
 	notify_show(payload);
-	haptic_play(HAPTIC_CLICK);
+	(void)haptic_play(HAPTIC_DOUBLE_CLICK);
 	power_stay_awake(NOTIFY_SHOW_MS + 1000);
 }
 
@@ -96,16 +80,9 @@ static void network_setup(void)
 	snprintk(status_topic, sizeof(status_topic), "hacktor/status/%s", net_watch_id());
 	snprintk(notify_topic, sizeof(notify_topic), "hacktor/notify/%s", net_watch_id());
 
-	/*
-	 * TODO 10.4: tell the net module which messages you want.
-	 *
-	 * net_subscribe(topic, handler): on_time for "hacktor/time", and
-	 * on_notify for both "hacktor/notify/all" and notify_topic (the
-	 * topic of this watch alone).
-	 */
-	net_subscribe("hacktor/time", on_time);
-	net_subscribe("hacktor/notify/all", on_notify);
-	net_subscribe(notify_topic, on_notify);
+	(void)net_subscribe("hacktor/time", on_time);
+	(void)net_subscribe("hacktor/notify/all", on_notify);
+	(void)net_subscribe(notify_topic, on_notify);
 
 	/* If the watch drops off the network, the broker publishes this for us. */
 	(void)net_set_last_will(status_topic, "offline");
@@ -136,9 +113,9 @@ int main(void)
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
 	notify_init();
+	quiz_init();
 	display_start();
 
-	/* TODO 10.5: call network_setup() here. */
 	network_setup();
 
 	/* A short click says "I have booted". */

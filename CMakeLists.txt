@@ -26,6 +26,7 @@ target_sources(app PRIVATE
     src/haptic.c
     src/net.c
     src/notify.c
+    src/quiz.c
 )
 
 # clock.c reads the time of the build from __DATE__ and __TIME__. Recompile it
