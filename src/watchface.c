@@ -226,7 +226,7 @@ static void create_readouts(lv_obj_t *screen)
 
 	/* Steps, below the centre: a shoe, then the count. */
 	row = create_row(screen, 4);
-	lv_obj_align(row, LV_ALIGN_CENTER, 0, 50);
+	lv_obj_align(row, LV_ALIGN_CENTER, 0, 65);
 	lv_image_set_src(lv_image_create(row), &step_icon);
 	step_label = create_label(row, &lv_font_montserrat_14, COLOR_INFO, "--");
 }
@@ -431,7 +431,7 @@ static void update_charging(void)
 static void update_steps(void)
 {
 	uint16_t steps;
-
+	uint32_t distance_meters;
 	if (imu_read_steps(&steps) < 0) {
 		shown_steps = -1;
 		lv_label_set_text(step_label, "--");
@@ -441,13 +441,18 @@ static void update_steps(void)
 		return;
 	}
 	shown_steps = steps;
+	// convert steps to distance in meters, assuming an average step length of 0.7 meters
+	distance_meters = (steps * 7U) / 10U;
 
-	/* 1957 is shown as "1,957". */
+	/* 1957 is shown as "1,957". */ 
 	if (steps >= 1000) {
-		lv_label_set_text_fmt(step_label, "%u,%03u", steps / 1000, steps % 1000);
+		lv_label_set_text_fmt(step_label, "%u,%03u (%u m)", steps / 1000, steps % 1000, distance_meters);
 	} else {
-		lv_label_set_text_fmt(step_label, "%u", steps);
+		lv_label_set_text_fmt(step_label, "%u (%u m)", steps, distance_meters);
 	}
+
+	
+	
 }
 
 /* LVGL timers run on the UI thread, so they may call LVGL freely. */

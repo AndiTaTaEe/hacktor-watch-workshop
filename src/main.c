@@ -87,3 +87,16 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 SHELL_CMD_REGISTER(app, NULL, "Show the state of the watch", cmd_app);
+
+// shell comand to reset the step count in the IMU
+static int cmd_reset_steps(const struct shell *sh, size_t argc, char **argv){
+	ARG_UNUSED(argc);
+	ARG_UNUSED(argv);
+	if (imu_reset_steps() < 0) {
+		shell_print(sh, "Failed to reset step count");
+		return -1;
+	}
+	shell_print(sh, "Step count reset to 0");
+	return 0;
+}
+SHELL_CMD_REGISTER(reset_steps, NULL, "Reset the step count in the IMU", cmd_reset_steps);
