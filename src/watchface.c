@@ -7,6 +7,7 @@
 
 /* Colours are 0xRRGGBB. */
 #define COLOR_FG     lv_color_white()
+#define COLOR_HOUR   lv_color_hex(0x6A89A7)
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115
@@ -46,9 +47,12 @@ static void place_polar(lv_obj_t *obj, int32_t radius, int32_t angle)
 	 * Then place the object relative to the centre of its parent:
 	 *     lv_obj_align(obj, LV_ALIGN_CENTER, dx, dy);
 	 */
+	int32_t dx = scaled(radius, lv_trigo_sin(angle));
+	int32_t dy = -scaled(radius, lv_trigo_cos(angle));
+	lv_obj_align(obj, LV_ALIGN_CENTER, dx, dy);
+
 	ARG_UNUSED(radius);
 	ARG_UNUSED(angle);
-	lv_obj_center(obj);
 }
 
 static lv_obj_t *create_dot(lv_obj_t *parent, int32_t diameter, lv_color_t color)
@@ -90,6 +94,15 @@ static void create_dial(lv_obj_t *screen)
 	 *   - put it on the circle: place_polar(dot, TICK_RADIUS, angle).
 	 * One minute is 6 degrees.
 	 */
+
+	for (int i = 0; i < 60; i++) {
+		int diameter = (i % 5 == 0) ? TICK_MAJOR : TICK_MINOR;
+		lv_obj_t *dot = create_dot(screen, diameter, COLOR_FG);
+		if (diameter == TICK_MAJOR) { /* red for major ticks */
+			lv_obj_set_style_bg_color(dot, COLOR_HOUR, 0);
+		}
+		place_polar(dot, TICK_RADIUS, i*6);
+	}
 
 	/* 12, 3, 6 and 9, a quarter turn apart. */
 	for (int i = 0; i < 4; i++) {
