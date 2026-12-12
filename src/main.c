@@ -61,6 +61,8 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	struct clock_time now;
 	uint8_t percent = 0;
 	const int battery_ret = battery_read_percent(&percent);
+	uint32_t voltage = 0;
+	const int voltage_ret = battery_read_voltage(&voltage);
 	uint16_t steps = 0;
 	const int steps_ret = imu_read_steps(&steps);
 
@@ -84,6 +86,11 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	} else {
 		shell_print(sh, "steps:   not available (%d)", steps_ret);
 	}
+	if (voltage_ret == 0) {
+		shell_print(sh, "voltage: %u.%03u V", voltage / 1000000, (voltage / 1000) % 1000);
+	} else {
+		shell_print(sh, "voltage: not available (%d)", voltage_ret);
+	}
 
 	return 0;
 }
@@ -101,3 +108,23 @@ static int cmd_reset_steps(const struct shell *sh, size_t argc, char **argv){
 	return 0;
 }
 SHELL_CMD_REGISTER(reset_steps, NULL, "Reset the step count in the IMU", cmd_reset_steps);
+
+//Bonus. Tune the wrist detection: imu_set_wake_threshold() takes 1 (the slightest movement) to 63. Add a shell command for it, so that you can try values without reflashing.
+static int cmd_set_wake_threshold(const struct shell *sh, size_t argc, char **argv){
+	if (argc != 2) {
+		shell_print(sh, "Usage: set_wake_threshold <value>");
+		return -1;
+	}
+	const int threshold = atoi(argv[1]);
+	if (threshold < 1 || threshold > 63) {
+		shell_print(sh, "Threshold must be between 1 and 63");
+		return -1;
+	}
+	if (imu_set_wake_threshold(threshold) < 0) {
+		shell_print(sh, "Failed to set wake threshold");
+		return -1;
+	}
+	shell_print(sh, "Wake threshold set to %d", threshold);
+	return 0;
+}
+SHELL_CMD_REGISTER(set_wake_threshold, NULL, "Set the IMU wake threshold (1-63)", cmd_set_wake_threshold);

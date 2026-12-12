@@ -57,6 +57,23 @@ int battery_read_percent(uint8_t *percent)
 	return 0;
 }
 
+int battery_read_voltage(uint32_t *voltage)
+{
+	union fuel_gauge_prop_val val;
+	int ret;
+
+	if (!gauge_ready) {
+		return -ENODEV;
+	}
+
+	ret = fuel_gauge_get_prop(gauge, FUEL_GAUGE_VOLTAGE, &val);
+	if (ret < 0) {
+		return ret;
+	}
+	*voltage = val.voltage_uv;
+	return 0;
+}
+
 bool battery_is_charging(void)
 {
 	/* The pin is declared active-low in the overlay, so 1 means "charging". */

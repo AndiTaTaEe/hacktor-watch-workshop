@@ -10,7 +10,7 @@
 #include "imu.h"
 #include "watchface.h"
 
-#define DISPLAY_TIMEOUT_MS 30000
+#define DISPLAY_TIMEOUT_MS 10000
 
 /*
  * Input events arrive on Zephyr's input thread, the power loop runs on the
@@ -44,6 +44,16 @@ static void input_cb(struct input_event *evt, void *user_data)
 	 * For the IMU, set imu_irq_pending instead. For any other code, return.
 	 * Then wake the power loop: k_sem_give(&wake_sem).
 	 */
+	if (evt->code == INPUT_KEY_0 || evt->code == INPUT_BTN_TOUCH) {
+		atomic_set(&wake_pending, 1);
+	}
+	else if (evt->code == INPUT_KEY_WAKEUP) {
+		atomic_set(&imu_irq_pending, 1);
+	}
+	else {
+		return;
+	}
+	k_sem_give(&wake_sem);
 }
 INPUT_CALLBACK_DEFINE(NULL, input_cb, NULL);
 
@@ -128,7 +138,10 @@ void power_run(void)
 		 *
 		 * Until you write this, the display simply stays on.
 		 */
-		ARG_UNUSED(left_ms);
-		k_msleep(1000);
+		if (left_ms <= 0) {
+			display_sleep();
+		} else if (k_sem_take(&wake_sem, K_MSEC(left_ms)) == 0 && wake_requested()) {
+			stay_awake_for(DISPLAY_TIMEOUT_MS);
+		}
 	}
 }
