@@ -152,3 +152,18 @@
 		status = "okay";
 	};
 };
+
+/* The IMU interrupt lines become input events, like extra buttons. */
+&{/buttons} {
+	imu_wake1 {
+		gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;
+		label = "IMU INT1";
+		zephyr,code = <INPUT_KEY_WAKEUP>;
+	};
+
+	imu_wake2 {
+		gpios = <&gpio0 14 GPIO_ACTIVE_HIGH>;
+		label = "IMU INT2";
+		zephyr,code = <INPUT_KEY_WAKEUP>;
+	};
+};
