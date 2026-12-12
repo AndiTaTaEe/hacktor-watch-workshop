@@ -18,7 +18,14 @@ target_sources(app PRIVATE
     src/main.c
     src/display.c
     src/watchface.c
+    src/clock.c
 )
+
+# clock.c reads the time of the build from __DATE__ and __TIME__. Recompile it
+# on every build, or the watch would start at the time clock.c last changed.
+add_custom_target(build_time COMMAND ${CMAKE_COMMAND} -E touch_nocreate
+                  ${CMAKE_CURRENT_SOURCE_DIR}/src/clock.c)
+add_dependencies(app build_time)
 
 # Optional: the "shot" shell command, for screenshots (see tools/screenshot.py).
 target_sources_ifdef(CONFIG_HACKTOR_SCREENSHOT app PRIVATE src/screenshot.c)

@@ -12,6 +12,7 @@
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/printk.h>
 
+#include "clock.h"
 #include "display.h"
 #include "watchface.h"
 
@@ -24,6 +25,7 @@ int main(void)
 		printk("No display. The shell still works: try 'device list'.\n");
 		return 0;
 	}
+	clock_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
@@ -49,11 +51,16 @@ SHELL_CMD_REGISTER(hello, NULL, "Say hello", cmd_hello);
 
 static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 {
+	struct clock_time now;
 
 	ARG_UNUSED(argc);
 	ARG_UNUSED(argv);
 
 	shell_print(sh, "owner:   %s (step %d)", CONFIG_HACKTOR_OWNER, CONFIG_HACKTOR_STEP);
+	clock_get(&now);
+	shell_print(sh, "clock:   %04d-%02d-%02d %02d:%02d:%02d (%s)", now.year, now.month,
+		    now.day, now.hour, now.minute, now.second,
+		    clock_is_synced() ? "from the network" : "from the build time");
 	shell_print(sh, "display: %s", display_is_on() ? "on" : "off");
 
 	return 0;
