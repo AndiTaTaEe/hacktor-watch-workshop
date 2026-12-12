@@ -151,6 +151,9 @@
 		reg = <0x6a>;
 		status = "okay";
 	};
+
+	/* TODO 9.1: describe the DRV2605 haptic driver chip here, as a child
+	 * node of this I2C bus. The guide lists the properties it needs. */
 };
 
 /* The IMU interrupt lines become input events, like extra buttons. */

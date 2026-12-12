@@ -33,26 +33,18 @@ static void input_cb(struct input_event *evt, void *user_data)
 		return;
 	}
 
-	/*
-	 * TODO 8.1: decide whether this event should wake the display.
-	 *
-	 * evt->code says which "key" it was:
-	 *   INPUT_KEY_0       the BOOT button
-	 *   INPUT_BTN_TOUCH   a finger on the screen
-	 *   INPUT_KEY_WAKEUP  the IMU interrupt lines (see app.overlay)
-	 * For the first two, set the flag wake_pending: atomic_set(&flag, 1).
-	 * For the IMU, set imu_irq_pending instead. For any other code, return.
-	 * Then wake the power loop: k_sem_give(&wake_sem).
-	 */
-	if (evt->code == INPUT_KEY_0 || evt->code == INPUT_BTN_TOUCH) {
+	switch (evt->code) {
+	case INPUT_KEY_0:      /* BOOT button */
+	case INPUT_BTN_TOUCH:  /* finger on the screen */
 		atomic_set(&wake_pending, 1);
-	}
-	else if (evt->code == INPUT_KEY_WAKEUP) {
+		break;
+	case INPUT_KEY_WAKEUP: /* IMU INT1 / INT2, see app.overlay */
 		atomic_set(&imu_irq_pending, 1);
-	}
-	else {
+		break;
+	default:
 		return;
 	}
+
 	k_sem_give(&wake_sem);
 }
 INPUT_CALLBACK_DEFINE(NULL, input_cb, NULL);
@@ -126,21 +118,13 @@ void power_run(void)
 
 		const int64_t left_ms = awake_ms_left();
 
-		/*
-		 * TODO 8.2: the display is on, and left_ms says for how long.
-		 *
-		 * - If left_ms is zero or less, time is up: display_sleep().
-		 * - Otherwise wait on the semaphore for at most that long:
-		 *       k_sem_take(&wake_sem, K_MSEC(left_ms))
-		 *   It returns 0 if something gave the semaphore, and an error
-		 *   if the time ran out. If it returned 0 and wake_requested()
-		 *   is true, restart the timeout: stay_awake_for(DISPLAY_TIMEOUT_MS).
-		 *
-		 * Until you write this, the display simply stays on.
-		 */
 		if (left_ms <= 0) {
 			display_sleep();
-		} else if (k_sem_take(&wake_sem, K_MSEC(left_ms)) == 0 && wake_requested()) {
+			continue;
+		}
+
+		/* Lit: wait for the timeout, or for activity that restarts it. */
+		if (k_sem_take(&wake_sem, K_MSEC(left_ms)) == 0 && wake_requested()) {
 			stay_awake_for(DISPLAY_TIMEOUT_MS);
 		}
 	}
