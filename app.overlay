@@ -143,4 +143,12 @@
 		status = "okay";
 		zephyr,deferred-init;
 	};
+
+	/* Accelerometer + gyroscope. The app talks to its registers directly,
+	 * so the Zephyr sensor driver stays out of the build. */
+	imu: lsm6dsl@6a {
+		compatible = "st,lsm6dsl";
+		reg = <0x6a>;
+		status = "okay";
+	};
 };

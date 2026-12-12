@@ -48,36 +48,12 @@ int battery_read_percent(uint8_t *percent)
 		return -ENODEV;
 	}
 
-	/*
-	 * TODO 6.1: ask the fuel gauge how full the battery is.
-	 *
-	 * Zephyr has one API for all fuel gauge chips:
-	 *     fuel_gauge_get_prop(gauge, property, &val)
-	 * The property you want is FUEL_GAUGE_RELATIVE_STATE_OF_CHARGE; the
-	 * answer arrives in val.relative_state_of_charge, in percent.
-	 * Return the error if the call fails. Otherwise store the value in
-	 * *percent (not above 100) and return 0.
-	 */
 	ret = fuel_gauge_get_prop(gauge, FUEL_GAUGE_RELATIVE_STATE_OF_CHARGE, &val);
 	if (ret < 0) {
 		return ret;
 	}
-	*percent = MIN(val.relative_state_of_charge, 100);
-	return 0;
-}
 
-// Read the battery voltage as well (property FUEL_GAUGE_VOLTAGE, in microvolts) and print it in the app command.
-int battery_read_voltage(uint32_t *voltage){
-	union fuel_gauge_prop_val val;
-	int ret;
-	if (!gauge_ready){
-		return -ENODEV;
-	}
-	ret = fuel_gauge_get_prop(gauge, FUEL_GAUGE_VOLTAGE, &val);
-	if (ret < 0){
-		return ret;
-	}
-	*voltage = val.voltage_uv;
+	*percent = MIN(val.relative_state_of_charge, 100U);
 	return 0;
 }
 
