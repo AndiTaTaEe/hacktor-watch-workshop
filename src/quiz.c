@@ -157,6 +157,12 @@ static void panel_pressed_cb(lv_event_t *event)
 	(void)net_publish(answer_topic, payload, NET_QOS_1);
 
 
+	const int32_t reaction_ms = (int32_t)(k_uptime_get() - question_shown_ms);
+
+	snprintk(payload, sizeof(payload), "%d %d %d", question_id, choice, (int)reaction_ms);
+	(void)net_publish(answer_topic, payload, NET_QOS_1);
+	printk("quiz: answered %c after %d ms\n", 'A' + choice, (int)reaction_ms);
+
 	/* Lock the answer in: fade the other quadrants. */
 	for (int i = 0; i < option_count; i++) {
 		if (i != choice) {
