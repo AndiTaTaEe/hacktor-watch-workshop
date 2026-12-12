@@ -108,7 +108,7 @@ int main(void)
 	(void)imu_init();
 	(void)haptic_init();
 	clock_init();
-	haptic_init();
+	(void)haptic_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
