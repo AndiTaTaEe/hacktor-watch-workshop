@@ -2,12 +2,14 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/sys/printk.h>
 
 #include "battery.h"
 #include "clock.h"
 #include "display.h"
 #include "imu.h"
 #include "net.h"
+#include "haptic.h"
 
 /* Colours are 0xRRGGBB. */
 #define COLOR_FG     lv_color_white()
@@ -16,6 +18,7 @@
 #define COLOR_SECOND lv_color_hex(0xC80000) /* second hand, its marker, the hub */
 #define COLOR_CHARGE lv_color_hex(0x008CFF) /* battery level */
 #define COLOR_DIM    lv_color_hex(0x404040) /* Wi-Fi icon while offline */
+#define COLOR_HOUR   lv_color_hex(0x6A89A7) /* hour markers, 3, 6, 9, 12 */
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115
@@ -76,6 +79,7 @@ static uint8_t second_pixels[HAND_BYTES(SECOND_HAND_WIDTH, SECOND_HAND_LENGTH, S
 static lv_obj_t *hour_marker;
 static lv_obj_t *minute_marker;
 static lv_obj_t *second_marker;
+static lv_obj_t *digital_label;
 static int hour_marker_tick = -1;
 static int minute_marker_tick = -1;
 static int second_marker_tick = -1;
@@ -86,6 +90,7 @@ static int shown_day = -1;
 static lv_obj_t *battery_fill;
 static lv_obj_t *battery_bolt;
 static lv_obj_t *battery_label;
+static lv_obj_t *battery_icon;
 static int shown_percent = -1;
 static int shown_charging = -1;
 static uint32_t info_ticks;
@@ -166,12 +171,13 @@ static void create_dial(lv_obj_t *screen)
 {
 	static const char *const numerals[4] = {"12", "3", "6", "9"};
 
-	/* 60 dots around the edge, a bigger one every five minutes. */
-	for (int minute = 0; minute < 60; minute++) {
-		const bool major = (minute % 5) == 0;
-		lv_obj_t *dot = create_dot(screen, major ? TICK_MAJOR : TICK_MINOR, COLOR_FG);
-
-		place_polar(dot, TICK_RADIUS, minute * 6);
+	for (int i = 0; i < 60; i++) {
+		int diameter = (i % 5 == 0) ? TICK_MAJOR : TICK_MINOR;
+		lv_obj_t *dot = create_dot(screen, diameter, COLOR_FG);
+		if (diameter == TICK_MAJOR) { /* red for major ticks */
+			lv_obj_set_style_bg_color(dot, COLOR_HOUR, 0);
+		}
+		place_polar(dot, TICK_RADIUS, i*6);
 	}
 
 	/* 12, 3, 6 and 9, a quarter turn apart. */
@@ -194,30 +200,30 @@ static void create_readouts(lv_obj_t *screen)
 	row = create_row(screen, 5);
 	lv_obj_align(row, LV_ALIGN_CENTER, 50, 1);
 
-	icon = lv_obj_create(row);
-	lv_obj_remove_style_all(icon);
-	lv_obj_set_size(icon, BATTERY_BODY_W + BATTERY_TIP_W, BATTERY_BODY_H);
+	battery_icon = lv_obj_create(row);
+	lv_obj_remove_style_all(battery_icon);
+	lv_obj_set_size(battery_icon, BATTERY_BODY_W + BATTERY_TIP_W, BATTERY_BODY_H);
 
-	part = lv_obj_create(icon); /* the outline */
+	part = lv_obj_create(battery_icon); /* the outline */
 	lv_obj_remove_style_all(part);
 	lv_obj_set_size(part, BATTERY_BODY_W, BATTERY_BODY_H);
 	lv_obj_set_style_border_width(part, 1, 0);
 	lv_obj_set_style_border_color(part, COLOR_INFO, 0);
 
-	part = lv_obj_create(icon); /* the terminal */
+	part = lv_obj_create(battery_icon); /* the terminal */
 	lv_obj_remove_style_all(part);
 	lv_obj_set_size(part, BATTERY_TIP_W, BATTERY_TIP_H);
 	lv_obj_set_style_bg_color(part, COLOR_INFO, 0);
 	lv_obj_set_style_bg_opa(part, LV_OPA_COVER, 0);
 	lv_obj_align(part, LV_ALIGN_RIGHT_MID, 0, 0);
 
-	battery_fill = lv_obj_create(icon); /* the level, inside the outline */
+	battery_fill = lv_obj_create(battery_icon); /* the level, inside the outline */
 	lv_obj_remove_style_all(battery_fill);
 	lv_obj_set_pos(battery_fill, 2, 2);
 	lv_obj_set_size(battery_fill, 0, BATTERY_BODY_H - 4);
 	lv_obj_set_style_bg_opa(battery_fill, LV_OPA_COVER, 0);
 
-	battery_bolt = lv_line_create(icon); /* shown while charging */
+	battery_bolt = lv_line_create(battery_icon); /* shown while charging */
 	lv_line_set_points(battery_bolt, bolt_points, ARRAY_SIZE(bolt_points));
 	lv_obj_set_style_line_width(battery_bolt, 2, 0);
 	lv_obj_set_style_line_color(battery_bolt, COLOR_FG, 0);
@@ -227,7 +233,7 @@ static void create_readouts(lv_obj_t *screen)
 
 	/* Steps, below the centre: a shoe, then the count. */
 	row = create_row(screen, 4);
-	lv_obj_align(row, LV_ALIGN_CENTER, 0, 50);
+	lv_obj_align(row, LV_ALIGN_CENTER, 0, 65);
 	lv_image_set_src(lv_image_create(row), &step_icon);
 	step_label = create_label(row, &lv_font_montserrat_14, COLOR_INFO, "--");
 
@@ -347,18 +353,44 @@ static void set_marker(lv_obj_t *marker, int *shown_tick, int tick)
 	place_polar(marker, TICK_RADIUS, tick * 6);
 }
 
+static const uint8_t hour_buzz[] = {
+	HAPTIC_BUZZ, HAPTIC_PAUSE(200), HAPTIC_BUZZ, HAPTIC_PAUSE(200), HAPTIC_BUZZ,
+};
+
 static void update_hands(void)
 {
 	/* Milliseconds since midnight, 0..86399999. */
 	const uint32_t ms = clock_ms_of_day();
+	static uint32_t last_hour = UINT32_MAX;
+	const uint32_t current_hour = ms / 3600000U;
+
+	if (last_hour != UINT32_MAX && current_hour != last_hour) {
+		/* The hour has changed: buzz three times. */
+		int ret = haptic_play_sequence(hour_buzz, ARRAY_SIZE(hour_buzz));
+		if (ret < 0) {
+			printk("haptic_play_sequence() failed: %d\n", ret);
+		}
+	}
+	last_hour = current_hour;
 
 	/*
 	 * Angles in tenths of a degree: a full turn is 3600. The second hand
 	 * takes 60 s for it, the minute hand 1 h, the hour hand 12 h.
 	 */
-	const int32_t second_angle = (ms % 60000U) * 3U / 50U;
+	const int32_t second_angle = ((ms % 60000U) /1000U) * 60U;
 	const int32_t minute_angle = (ms % 3600000U) / 1000U;
 	const int32_t hour_angle = (ms % 43200000U) / 12000U;
+
+	static uint32_t last_minute = UINT32_MAX;
+	const uint32_t total_minutes = ms / 60000U;
+
+	if (total_minutes != last_minute) {
+		last_minute = total_minutes;
+		uint32_t hours = (total_minutes / 60U) % 24U;
+		uint32_t minutes = total_minutes % 60U;
+
+		lv_label_set_text_fmt(digital_label, "%02u:%02u", hours, minutes);
+	}
 
 	/* LVGL only redraws a hand if its angle really changed. */
 	lv_image_set_rotation(hour_hand, hour_angle);
@@ -425,7 +457,7 @@ static void update_charging(void)
 static void update_steps(void)
 {
 	uint16_t steps;
-
+	uint32_t distance_meters;
 	if (imu_read_steps(&steps) < 0) {
 		shown_steps = -1;
 		lv_label_set_text(step_label, "--");
@@ -435,13 +467,18 @@ static void update_steps(void)
 		return;
 	}
 	shown_steps = steps;
+	// convert steps to distance in meters, assuming an average step length of 0.7 meters
+	distance_meters = (steps * 7U) / 10U;
 
-	/* 1957 is shown as "1,957". */
+	/* 1957 is shown as "1,957". */ 
 	if (steps >= 1000) {
-		lv_label_set_text_fmt(step_label, "%u,%03u", steps / 1000, steps % 1000);
+		lv_label_set_text_fmt(step_label, "%u,%03u (%u m)", steps / 1000, steps % 1000, distance_meters);
 	} else {
-		lv_label_set_text_fmt(step_label, "%u", steps);
+		lv_label_set_text_fmt(step_label, "%u (%u m)", steps, distance_meters);
 	}
+
+	
+	
 }
 
 static void update_net(void)
@@ -477,6 +514,18 @@ static void info_timer_cb(lv_timer_t *timer)
 	if ((info_ticks++ % BATTERY_EVERY_N_SECONDS) == 0) {
 		update_battery();
 	}
+
+	/* blink the battery icon when it's below 10% and not charging */
+	if (shown_percent >=0 && shown_percent < 10 && !shown_charging) {
+		if (info_ticks % 2) {
+			lv_obj_add_flag(battery_icon, LV_OBJ_FLAG_HIDDEN);
+		} else {
+			lv_obj_remove_flag(battery_icon, LV_OBJ_FLAG_HIDDEN);
+		}
+	} else {
+		lv_obj_remove_flag(battery_icon, LV_OBJ_FLAG_HIDDEN);
+	}
+	info_ticks++;
 }
 
 void watchface_update(void)
@@ -498,6 +547,9 @@ void watchface_create(void)
 	create_dial(screen);
 	create_readouts(screen);
 	create_hands(screen);
+	digital_label = create_label(screen, &lv_font_montserrat_16, COLOR_INFO, "00:00");
+	lv_obj_align(digital_label, LV_ALIGN_CENTER, 0, 46);
+
 	watchface_update();
 
 	lv_timer_create(hands_timer_cb, HANDS_PERIOD_MS, NULL);

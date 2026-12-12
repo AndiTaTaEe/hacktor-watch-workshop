@@ -10,7 +10,7 @@
 #include "imu.h"
 #include "watchface.h"
 
-#define DISPLAY_TIMEOUT_MS 30000
+#define DISPLAY_TIMEOUT_MS 10000
 
 /*
  * Input events arrive on Zephyr's input thread, the power loop runs on the

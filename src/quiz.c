@@ -128,12 +128,34 @@ static void panel_pressed_cb(lv_event_t *event)
 		return;
 	}
 
-	/* LVGL already rotated the touch coordinates to match the display. */
+	/*
+	 * TODO 11.2: which quadrant did the finger land on?
+	 *
+	 *        A | B        choice 0 | 1
+	 *       ---+---
+	 *        C | D        choice 2 | 3
+	 *
+	 * 1. Ask LVGL where the finger is:
+	 *        lv_indev_get_point(lv_indev_active(), &point);
+	 *    The centre of the screen is (SCREEN_CENTER, SCREEN_CENTER).
+	 * 2. Turn point.x and point.y into `choice`, 0..3. If that option is
+	 *    not offered (choice >= option_count), return.
+	 * 3. The reaction time is now minus question_shown_ms (k_uptime_get()).
+	 * 4. Build the answer "<qid> <choice> <reaction_ms>" in `payload`
+	 *    with snprintk() and send it:
+	 *        net_publish(answer_topic, payload, NET_QOS_1);
+	 */
 	lv_indev_get_point(lv_indev_active(), &point);
+
+	// map screen coordinates 
 	choice = (point.x >= SCREEN_CENTER ? 1 : 0) + (point.y >= SCREEN_CENTER ? 2 : 0);
-	if (choice >= option_count) {
+	if (choice < 0 || choice >= option_count) {
 		return;
 	}
+	const int64_t reaction_ms = MAX(k_uptime_get() - question_shown_ms, 0);
+	snprintk(payload, sizeof(payload), "%d %d %lld", question_id, choice, reaction_ms);
+	(void)net_publish(answer_topic, payload, NET_QOS_1);
+
 
 	const int32_t reaction_ms = (int32_t)(k_uptime_get() - question_shown_ms);
 
@@ -194,12 +216,21 @@ static void on_question(const char *topic, const char *payload)
 
 	ARG_UNUSED(topic);
 
-	if (sscanf(payload, "%d %d %d", &qid, &options, &limit_ms) != 3 ||
-	    options < 2 || options > MAX_OPTIONS || limit_ms < 1000 || limit_ms > 120000) {
+	/*
+	 * TODO 11.1: a question arrived.
+	 *
+	 * The payload is three numbers as text, "<qid> <n_options>
+	 * <time_limit_ms>", for example "7 4 20000". Read them into qid,
+	 * options and limit_ms with sscanf(payload, "%d %d %d", ...), which
+	 * returns how many numbers it found. Never trust the network: if
+	 * there are not three numbers, or options is not 2..MAX_OPTIONS, or
+	 * the time limit is not between 1 s and 120 s, print a message and
+	 * return. Otherwise call show_question(qid, options, limit_ms).
+	 */
+	if (sscanf(payload, "%d %d %d", &qid, &options, &limit_ms) != 3 || options < 2 || options > MAX_OPTIONS || limit_ms < 1000 || limit_ms > 120000) {
 		printk("quiz: bad question '%s'\n", payload);
 		return;
 	}
-
 	show_question(qid, options, limit_ms);
 }
 

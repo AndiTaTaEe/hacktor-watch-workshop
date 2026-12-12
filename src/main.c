@@ -22,6 +22,7 @@
 #include "power.h"
 #include "quiz.h"
 #include "watchface.h"
+#include "haptic.h"
 
 #define STATUS_PERIOD_S 10
 
@@ -107,6 +108,7 @@ int main(void)
 	(void)imu_init();
 	(void)haptic_init();
 	clock_init();
+	(void)haptic_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
@@ -142,6 +144,8 @@ static int cmd_app(const struct shell *sh, size_t argc, char **argv)
 	struct clock_time now;
 	uint8_t percent = 0;
 	const int battery_ret = battery_read_percent(&percent);
+	uint32_t voltage = 0;
+	const int voltage_ret = battery_read_voltage(&voltage);
 	uint16_t steps = 0;
 	const int steps_ret = imu_read_steps(&steps);
 
