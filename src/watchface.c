@@ -9,6 +9,7 @@
 #include "display.h"
 #include "imu.h"
 #include "net.h"
+#include "haptic.h"
 
 /* Colours are 0xRRGGBB. */
 #define COLOR_FG     lv_color_white()
@@ -17,6 +18,7 @@
 #define COLOR_SECOND lv_color_hex(0xC80000) /* second hand, its marker, the hub */
 #define COLOR_CHARGE lv_color_hex(0x008CFF) /* battery level */
 #define COLOR_DIM    lv_color_hex(0x404040) /* Wi-Fi icon while offline */
+#define COLOR_HOUR   lv_color_hex(0x6A89A7) /* hour markers, 3, 6, 9, 12 */
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115

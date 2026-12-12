@@ -41,7 +41,18 @@ static void on_time(const char *topic, const char *payload)
 	 * from UTC in minutes). Parse them with strtoll() and strtol(), or
 	 * with sscanf(), and pass them to clock_set().
 	 */
-	ARG_UNUSED(payload);
+	
+	char *end_epoch = NULL;
+	char *end_offset = NULL;
+	const int64_t epoch = strtoll(payload, &end_epoch, 10);
+	if (end_epoch == payload || *end_epoch != ' ') {
+		return;
+	}
+	const long offset = strtol(end_epoch + 1, &end_offset, 10);
+	if (end_offset == end_epoch + 1) {
+		return;
+	}
+	clock_set(epoch, (int32_t)offset);
 }
 
 /* hacktor/notify/all and hacktor/notify/<id>: a line of text. */
@@ -56,7 +67,9 @@ static void on_notify(const char *topic, const char *payload)
 	 * keep the display on while the popup is visible:
 	 * power_stay_awake(NOTIFY_SHOW_MS + 1000).
 	 */
-	ARG_UNUSED(payload);
+	notify_show(payload);
+	haptic_play(HAPTIC_CLICK);
+	power_stay_awake(NOTIFY_SHOW_MS + 1000);
 }
 
 /* hacktor/status/<id>: "<step> <battery_pct> <steps>", so the laptop sees who is alive. */
@@ -90,6 +103,9 @@ static void network_setup(void)
 	 * on_notify for both "hacktor/notify/all" and notify_topic (the
 	 * topic of this watch alone).
 	 */
+	net_subscribe("hacktor/time", on_time);
+	net_subscribe("hacktor/notify/all", on_notify);
+	net_subscribe(notify_topic, on_notify);
 
 	/* If the watch drops off the network, the broker publishes this for us. */
 	(void)net_set_last_will(status_topic, "offline");
@@ -123,6 +139,7 @@ int main(void)
 	display_start();
 
 	/* TODO 10.5: call network_setup() here. */
+	network_setup();
 
 	/* A short click says "I have booted". */
 	(void)haptic_play(HAPTIC_CLICK);
