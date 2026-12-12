@@ -11,6 +11,7 @@
 #define COLOR_INFO   lv_color_hex(0xC0C0C0) /* date, battery, steps */
 #define COLOR_MARK   lv_color_hex(0xFF0000) /* hour and minute markers */
 #define COLOR_SECOND lv_color_hex(0xC80000) /* second hand, its marker, the hub */
+#define COLOR_HOUR   lv_color_hex(0x6A89A7) /* hour markers, the hub ring */
 
 /* The dial: distances from the screen centre and sizes, in pixels. */
 #define TICK_RADIUS    115
@@ -64,12 +65,15 @@ static uint8_t second_pixels[HAND_BYTES(SECOND_HAND_WIDTH, SECOND_HAND_LENGTH, S
 static lv_obj_t *hour_marker;
 static lv_obj_t *minute_marker;
 static lv_obj_t *second_marker;
+static lv_obj_t *digital_label;
 static int hour_marker_tick = -1;
 static int minute_marker_tick = -1;
 static int second_marker_tick = -1;
 
 static lv_obj_t *date_label;
 static int shown_day = -1;
+
+
 
 /*
  * length * sin(angle), or length * cos(angle), rounded to whole pixels.
@@ -282,9 +286,18 @@ static void update_hands(void)
 	 * Careful with overflow: stay below 4294967295 (32 bits), and
 	 * simplify the fraction first. 3600 / 60000 is 3 / 50.
 	 */
-	const int32_t second_angle = 0;
-	const int32_t minute_angle = 0;
-	const int32_t hour_angle = 0;
+	const int32_t second_angle = (int32_t)(((ms % 60000U) / 1000U) * 60U);
+	const int32_t minute_angle = (int32_t)((ms % 3600000U) / 1000U);
+	const int32_t hour_angle = (int32_t)((ms % 43200000U) / 12000U);
+
+	static uint32_t last_minute = UINT32_MAX;
+	const uint32_t total_minutes = ms / 60000U;
+	if (total_minutes != last_minute) {
+		last_minute = total_minutes;
+		uint32_t hours = (total_minutes / 60U) % 24U;
+		uint32_t minutes = total_minutes % 60U;
+		lv_label_set_text_fmt(digital_label, "%02u:%02u", hours, minutes);
+	}
 
 	ARG_UNUSED(ms);
 
@@ -316,6 +329,8 @@ static void update_date(void)
 	 * (1..12). The names are in weekday_names[] and month_names[].
 	 * lv_label_set_text_fmt(date_label, "...", ...) works like printf.
 	 */
+	lv_label_set_text_fmt(date_label, "%s %d %s", weekday_names[now.wday], now.day,
+			      month_names[now.month - 1]);
 }
 
 /* LVGL timers run on the UI thread, so they may call LVGL freely. */
@@ -348,6 +363,9 @@ void watchface_create(void)
 	create_dial(screen);
 	create_readouts(screen);
 	create_hands(screen);
+	digital_label = create_label(screen, &lv_font_montserrat_16, COLOR_INFO, "00:00");
+	lv_obj_align(digital_label, LV_ALIGN_CENTER, 0, 46);
+
 	watchface_update();
 
 	/*
@@ -356,4 +374,6 @@ void watchface_create(void)
 	 * info_timer_cb every INFO_PERIOD_MS: lv_timer_create(callback,
 	 * period_ms, NULL).
 	 */
+	lv_timer_create(hands_timer_cb, HANDS_PERIOD_MS, NULL);
+	lv_timer_create(info_timer_cb, INFO_PERIOD_MS, NULL);
 }
