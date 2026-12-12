@@ -85,6 +85,10 @@
 	status = "okay";
 };
 
+&wifi {
+	status = "okay";
+};
+
 &pinctrl {
 	/* GPIO 12/11/13 are the native (IO_MUX) pins of SPI2. */
 	spim2_lcd_default: spim2_lcd_default {
@@ -152,11 +156,11 @@
 		status = "okay";
 	};
 
-	/* TODO 9.1: describe the DRV2605 haptic driver chip here, as a child
-	 * node of this I2C bus. The guide lists the properties it needs. */
-	haptic: drv2605@a {
+	/* Vibration motor driver, with an ERM (eccentric mass) motor. */
+	haptic: drv2605@5a {
 		compatible = "ti,drv2605";
 		reg = <0x5a>;
+		status = "okay";
 		zephyr,deferred-init;
 		actuator-mode = "ERM";
 		feedback-brake-factor = "4X";

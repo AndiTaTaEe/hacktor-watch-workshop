@@ -23,8 +23,9 @@ target_sources(app PRIVATE
     src/imu.c
     src/assets/step_icon.c
     src/power.c
-    # TODO 9.3: add src/haptic.c to this list
     src/haptic.c
+    src/net.c
+    src/notify.c
 )
 
 # clock.c reads the time of the build from __DATE__ and __TIME__. Recompile it
