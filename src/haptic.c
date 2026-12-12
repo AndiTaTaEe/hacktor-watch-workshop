@@ -87,8 +87,14 @@ int haptic_play_sequence(const uint8_t *sequence, size_t count)
 	 *   3. haptics_start_output(haptic)         go
 	 * Keep the result of 2 and 3 in `ret`; skip 3 if 2 failed.
 	 */
-	ARG_UNUSED(config);
-	ret = -ENOSYS;
+	(void)haptics_stop_output(haptic);
+	ret = drv2605_haptic_config(haptic, DRV2605_HAPTICS_SOURCE_ROM, &config);
+	if (ret == 0) {
+		ret = haptics_start_output(haptic);
+	} else {
+		printk("haptic: config failed: %d\n", ret);
+	}
+
 	k_mutex_unlock(&haptic_lock);
 
 	return ret;

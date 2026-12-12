@@ -2,11 +2,13 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/sys/printk.h>
 
 #include "battery.h"
 #include "clock.h"
 #include "display.h"
 #include "imu.h"
+#include "haptic.h"
 
 /* Colours are 0xRRGGBB. */
 #define COLOR_FG     lv_color_white()
@@ -342,10 +344,25 @@ static void set_marker(lv_obj_t *marker, int *shown_tick, int tick)
 	place_polar(marker, TICK_RADIUS, tick * 6);
 }
 
+static const uint8_t hour_buzz[] = {
+	HAPTIC_BUZZ, HAPTIC_PAUSE(200), HAPTIC_BUZZ, HAPTIC_PAUSE(200), HAPTIC_BUZZ,
+};
+
 static void update_hands(void)
 {
 	/* Milliseconds since midnight, 0..86399999. */
 	const uint32_t ms = clock_ms_of_day();
+	static uint32_t last_hour = UINT32_MAX;
+	const uint32_t current_hour = ms / 3600000U;
+
+	if (last_hour != UINT32_MAX && current_hour != last_hour) {
+		/* The hour has changed: buzz three times. */
+		int ret = haptic_play_sequence(hour_buzz, ARRAY_SIZE(hour_buzz));
+		if (ret < 0) {
+			printk("haptic_play_sequence() failed: %d\n", ret);
+		}
+	}
+	last_hour = current_hour;
 
 	/*
 	 * Angles in tenths of a degree: a full turn is 3600. The second hand

@@ -18,6 +18,7 @@
 #include "imu.h"
 #include "power.h"
 #include "watchface.h"
+#include "haptic.h"
 
 int main(void)
 {
@@ -34,12 +35,14 @@ int main(void)
 	(void)imu_init();
 	/* TODO 9.5: include "haptic.h" at the top of this file and call haptic_init() here. */
 	clock_init();
+	haptic_init();
 
 	/* Still single-threaded here: LVGL can be used without locking. */
 	watchface_create();
 	display_start();
 
 	/* TODO 9.6: play HAPTIC_CLICK here, so the watch says "I have booted". */
+	haptic_play(HAPTIC_CLICK);
 
 	/* The main thread becomes the power manager. This call never returns. */
 	power_run();

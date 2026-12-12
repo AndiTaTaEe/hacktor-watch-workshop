@@ -154,6 +154,16 @@
 
 	/* TODO 9.1: describe the DRV2605 haptic driver chip here, as a child
 	 * node of this I2C bus. The guide lists the properties it needs. */
+	haptic: drv2605@a {
+		compatible = "ti,drv2605";
+		reg = <0x5a>;
+		zephyr,deferred-init;
+		actuator-mode = "ERM";
+		feedback-brake-factor = "4X";
+		loop-gain = "MEDIUM";
+		vib-rated-mv = <1384>;
+		vib-overdrive-mv = <3009>;
+	};
 };
 
 /* The IMU interrupt lines become input events, like extra buttons. */
