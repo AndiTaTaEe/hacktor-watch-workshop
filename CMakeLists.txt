@@ -19,6 +19,7 @@ target_sources(app PRIVATE
     src/display.c
     src/watchface.c
     src/clock.c
+    src/battery.c
 )
 
 # clock.c reads the time of the build from __DATE__ and __TIME__. Recompile it

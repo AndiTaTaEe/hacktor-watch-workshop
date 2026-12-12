@@ -69,6 +69,16 @@
 			label = "3V3_2: display, touch, haptics";
 		};
 	};
+
+	charger_inputs {
+		compatible = "gpio-keys";
+
+		charger_status: charger_status {
+			gpios = <&gpio0 21 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Charge status";
+			zephyr,code = <INPUT_KEY_F24>;
+		};
+	};
 };
 
 &usb_serial {
@@ -125,5 +135,12 @@
 		zephyr,deferred-init;
 		irq-gpios = <&gpio0 1 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 		rst-gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
+	};
+
+	fuel_gauge: max17048@36 {
+		compatible = "maxim,max17048";
+		reg = <0x36>;
+		status = "okay";
+		zephyr,deferred-init;
 	};
 };
